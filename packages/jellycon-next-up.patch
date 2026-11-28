@@ -21,11 +21,13 @@
      log.debug("total_records: {0}".format(total_records))
  
      if not url_limit or start_index > 0:
-@@ -270,6 +277,31 @@
+@@ -270,6 +277,44 @@
      xbmcplugin.addSortMethod(pluginhandle, xbmcplugin.SORT_METHOD_LABEL)
  
  
 +def next_up_row(series_id, dir_items):
++    """Rows above a series' seasons: "Next S06E04 - Title" (Jellyfin Next Up), then
++    "Shuffle", which plays the whole show in random order (for shows watched any-old-way)."""
 +    try:
 +        data = api.get("/Shows/NextUp?SeriesId={}&UserId={}&Limit=1&Fields=Overview"
 +                       "&EnableUserData=true&format=json".format(series_id, api.user_id))
@@ -33,11 +35,22 @@
 +    except Exception as e:
 +        log.error("next up for {0}: {1}".format(series_id, e))
 +        episode = None
-+    if not episode:
-+        return
-+    resume = ((episode.get("UserData") or {}).get("PlaybackPositionTicks") or 0) > 0
-+    label = "{} S{:02d}E{:02d} - {}".format("Continue" if resume else "Next",
-+                                           episode.get("ParentIndexNumber") or 0,
++    pos = 0
++    if episode:
++        resume = ((episode.get("UserData") or {}).get("PlaybackPositionTicks") or 0) > 0
++        dir_items.insert(0, episode_row("Continue" if resume else "Next", episode))
++        pos = 1
++    list_item = xbmcgui.ListItem("Shuffle", offscreen=True)
++    list_item.setProperty("SpecialSort", "top")
++    poster = "{}/Items/{}/Images/Primary?maxWidth=600".format(api.server, series_id)
++    list_item.setArt({"thumb": poster, "poster": poster, "icon": "DefaultTVShows.png"})
++    list_item.getVideoInfoTag().setPlot("Play random episodes from the whole show, one after another.")
++    u = sys.argv[0] + "?mode=PLAY&action=shuffle&item_id=" + series_id
++    dir_items.insert(pos, (u, list_item, False))
++
++
++def episode_row(kind, episode):
++    label = "{} S{:02d}E{:02d} - {}".format(kind, episode.get("ParentIndexNumber") or 0,
 +                                           episode.get("IndexNumber") or 0, episode.get("Name") or "")
 +    list_item = xbmcgui.ListItem(label, offscreen=True)
 +    list_item.setProperty("SpecialSort", "top")
@@ -47,7 +60,7 @@
 +    video_tag.setPlot(episode.get("Overview") or "")
 +    video_tag.setMediaType("episode")
 +    u = sys.argv[0] + "?mode=PLAY&item_id=" + episode["Id"]
-+    dir_items.insert(0, (u, list_item, False))
++    return (u, list_item, False)
 +
 +
  @timer
