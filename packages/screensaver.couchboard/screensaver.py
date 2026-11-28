@@ -160,61 +160,65 @@ class Board(xbmcgui.WindowDialog):
             self.step(-1)
 
 
-ACTION_SELECT = 7
-MONTH_BACK, MONTH_AHEAD = 2, 6   # must match couchboard feed.py
+ACTION_SELECT, ACTION_INFO, ACTION_CONTEXT_MENU = 7, 11, 117
+REMOTE_KEYS = {ACTION_LEFT: "Left", ACTION_RIGHT: "Right", ACTION_UP: "Up", ACTION_DOWN: "Down",
+               ACTION_SELECT: "Enter", ACTION_INFO: "Toggle", ACTION_CONTEXT_MENU: "Toggle"}
 
 
 class Calendar(Board):
-    """Home menu > Calendar: the Month view, Left/Right page a month, OK = this month,
-    Back closes and puts the TV board back the way it was."""
+    """Home menu > Calendar: the Nest Hub's calendar page, driven by the remote.
+
+    couchboard keeps that page open in a headless browser (POST /remote); each button is
+    sent there and the reply comes once remote.png has been re-shot, so this window only
+    forwards keys and shows the picture. Arrows move between days (and events in Week),
+    OK opens a day or an event, Menu/Info switch Week/Month, Back closes a card and then
+    the calendar. The TV screensaver's own layout is never touched."""
 
     def __init__(self):
         super().__init__()
-        try:
-            self.restore = get_config()["layout"]
-        except Exception:
-            self.restore = None
-        self.offset = 0
-        self.go(0)
+        for f in os.listdir(CACHE):   # leftovers from an earlier visit
+            if f.startswith("calendar-"):
+                os.remove(os.path.join(CACHE, f))
+        self.send({"open": True, "view": "month"})
 
-    def go(self, offset):
-        offset = max(-MONTH_BACK, min(MONTH_AHEAD, offset))
-        before = rendered_now()
+    def send(self, body):
         try:
-            post_json("/select", {"layout": "month", "month_offset": offset})
+            state = post_json("/remote", body)
         except Exception as e:
-            xbmc.log(f"couchboard: calendar page failed: {e!r}", xbmc.LOGWARNING)
-            return
-        self.offset = offset
-        if offset in (-MONTH_BACK, MONTH_AHEAD):
-            self.label.setLabel("That's as far as it goes")
-            self.label_until = time.time() + 3
-        for _ in range(24):   # the service re-renders on /select; show it as soon as it lands
-            xbmc.sleep(250)
-            if rendered_now() > before:
-                break
-        self.refresh()
+            xbmc.log(f"couchboard: calendar {body} failed: {e!r}", xbmc.LOGWARNING)
+            return {}
+        # A new file name every time: Kodi caches textures by path, so re-using two names
+        # (as the once-a-minute board does) showed a press or two late.
+        self.slot += 1
+        path = os.path.join(CACHE, f"calendar-{self.slot}.png")
+        try:
+            with urllib.request.urlopen(URL.rsplit("/", 1)[0] + "/remote.png", timeout=8) as r, open(path, "wb") as f:
+                f.write(r.read())
+            self.board.setImage(path, False)
+            old = os.path.join(CACHE, f"calendar-{self.slot - 3}.png")
+            if os.path.exists(old):
+                os.remove(old)
+            self.board.setVisible(True)
+            self.fallback.show(False)
+        except Exception as e:
+            xbmc.log(f"couchboard: calendar image failed: {e!r}", xbmc.LOGWARNING)
+        return state
+
+    def refresh(self):   # once a minute from board_main: keep the clock and events current
+        self.send({"key": "Noop"})
 
     def onAction(self, action):
         a = action.getId()
         if a in CLOSE_ACTIONS:
-            self.closed = True
-            self.close()
-        elif a in (ACTION_RIGHT, ACTION_DOWN):
-            self.go(self.offset + 1)
-        elif a in (ACTION_LEFT, ACTION_UP):
-            self.go(self.offset - 1)
-        elif a == ACTION_SELECT:
-            self.go(0)
+            state = self.send({"key": "Back"})
+            if not state or state.get("exit"):   # nothing left to close, or the service is down
+                self.closed = True
+                self.close()
+        elif a in REMOTE_KEYS:
+            self.send({"key": REMOTE_KEYS[a]})
 
     def put_back(self):
-        body = {"month_offset": 0}
-        if self.restore:
-            body["layout"] = self.restore
-        try:
-            post_json("/select", body)
-        except Exception as e:
-            xbmc.log(f"couchboard: calendar restore failed: {e!r}", xbmc.LOGWARNING)
+        pass   # nothing to restore: the calendar has its own page
 
 
 def rendered_now():
@@ -237,7 +241,8 @@ def board_main(calendar=False):
     was_playing = xbmc.Player().isPlaying()   # Calendar can open over a paused show
     win = Calendar() if calendar else Board()
     try:
-        win.refresh()
+        if not calendar:
+            win.refresh()
         win.show()
         minute = int(time.time() // 60)
         while not win.closed and not monitor.waitForAbort(0.5):
@@ -250,8 +255,6 @@ def board_main(calendar=False):
                 break
     finally:
         win.close()
-        if calendar:
-            win.put_back()
         del win
         xbmc.executebuiltin("InhibitScreensaver(false)")
 
