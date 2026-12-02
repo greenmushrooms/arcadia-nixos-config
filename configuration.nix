@@ -20,10 +20,13 @@ let
       # Music menu starts with Jellyfin's Playlists (normally a separate library).
       # Playlists and albums start with "Play all" / "Shuffle" rows; playlists play in order.
       # A series opens on "Next S06E04 - Title" (Jellyfin Next Up) and "Shuffle" rows.
+      # If Kodi starts on a Forced subtitle track (signs/foreign lines only), switch to
+      # the full track in the same language.
       patches = (old.patches or [ ]) ++ [
         ./packages/jellycon-music-playlists.patch
         ./packages/jellycon-play-all.patch
         ./packages/jellycon-next-up.patch
+        ./packages/jellycon-full-subtitles.patch
       ];
     }))
     inputstream-adaptive

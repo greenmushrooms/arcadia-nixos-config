@@ -1,0 +1,59 @@
+diff --git a/resources/lib/play_utils.py b/resources/lib/play_utils.py
+index cb6e2cf..7290777 100644
+--- a/resources/lib/play_utils.py
++++ b/resources/lib/play_utils.py
+@@ -1371,6 +1371,37 @@ def get_strm_details(media_source):
+     return playurl, listitem_props
+ 
+ 
++def _jsonrpc(method, params):
++    request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
++    return json.loads(xbmc.executeJSONRPC(json.dumps(request))).get("result")
++
++
++def fix_forced_subtitle():
++    players = _jsonrpc("Player.GetActivePlayers", {}) or []
++    video = [p for p in players if p.get("type") == "video"]
++    if not video:
++        return
++    player_id = video[0]["playerid"]
++    props = _jsonrpc("Player.GetProperties", {
++        "playerid": player_id,
++        "properties": ["subtitleenabled", "currentsubtitle", "subtitles"]})
++    if not props or not props.get("subtitleenabled"):
++        return
++    current = props.get("currentsubtitle") or {}
++    if not current.get("isforced"):
++        return
++    language = current.get("language")
++    full = [s for s in props.get("subtitles", [])
++            if s.get("language") == language and not s.get("isforced")]
++    if not full:
++        return
++    full.sort(key=lambda s: s.get("isimpaired", False))
++    target = full[0]["index"]
++    log.info("Forced subtitle {0} ({1}) picked; switching to full track {2}".format(
++        current.get("index"), language, target))
++    _jsonrpc("Player.SetSubtitle", {"playerid": player_id, "subtitle": target, "enable": True})
++
++
+ class Service(xbmc.Player):
+ 
+     def __init__(self, *args):
+@@ -1423,6 +1454,16 @@ class Service(xbmc.Player):
+         home_screen = HomeWindow()
+         home_screen.set_property("currently_playing_id", str(jellyfin_item_id))
+ 
++    def onAVStarted(self):
++        # Kodi's "original language" subtitle choice prefers a Forced track that
++        # matches the audio, even when subtitles are on. Forced tracks only cover
++        # foreign dialogue/signs, so subtitles look "on" but show nothing.
++        # Swap to the full track in the same language (non-SDH first).
++        try:
++            fix_forced_subtitle()
++        except Exception as error:
++            log.error("fix_forced_subtitle failed: {0}".format(error))
++
+     def onPlayBackEnded(self):
+         # Will be called when kodi stops playing a file
+         log.debug("onPlayBackEnded")
