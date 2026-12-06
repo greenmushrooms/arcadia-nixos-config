@@ -22,11 +22,14 @@ let
       # A series opens on "Next S06E04 - Title" (Jellyfin Next Up) and "Shuffle" rows.
       # If Kodi starts on a Forced subtitle track (signs/foreign lines only), switch to
       # the full track in the same language.
+      # Those rows only play when pressed: the skin loading the focused row as a preview
+      # (Showcase view) used to start the show as the remote moved across them.
       patches = (old.patches or [ ]) ++ [
         ./packages/jellycon-music-playlists.patch
         ./packages/jellycon-play-all.patch
         ./packages/jellycon-next-up.patch
         ./packages/jellycon-full-subtitles.patch
+        ./packages/jellycon-series-open-guard.patch
       ];
     }))
     inputstream-adaptive
