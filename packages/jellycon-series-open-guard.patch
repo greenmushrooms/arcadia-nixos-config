@@ -1,0 +1,48 @@
+--- a/resources/lib/dir_functions.py
++++ b/resources/lib/dir_functions.py
+@@ -145,7 +145,7 @@
+             list_item = xbmcgui.ListItem(label, offscreen=True)
+             list_item.setProperty("SpecialSort", "top")
+             list_item.setArt({"icon": "DefaultMusicPlaylists.png", "thumb": "DefaultMusicPlaylists.png"})
+-            u = sys.argv[0] + "?mode=PLAY&action=" + action + "&item_id=" + parent.group(1)
++            u = sys.argv[0] + "?mode=PLAY&row=1&action=" + action + "&item_id=" + parent.group(1)
+             dir_items.insert(pos, (u, list_item, False))
+ 
+     # A series opens on a "Next: S06E04 - Title" row above its seasons: Jellyfin's
+@@ -297,7 +297,7 @@
+     poster = "{}/Items/{}/Images/Primary?maxWidth=600".format(api.server, series_id)
+     list_item.setArt({"thumb": poster, "poster": poster, "icon": "DefaultTVShows.png"})
+     list_item.getVideoInfoTag().setPlot("Play random episodes from the whole show, one after another.")
+-    u = sys.argv[0] + "?mode=PLAY&action=shuffle&item_id=" + series_id
++    u = sys.argv[0] + "?mode=PLAY&row=1&action=shuffle&item_id=" + series_id
+     dir_items.insert(pos, (u, list_item, False))
+ 
+ 
+@@ -311,7 +311,7 @@
+     video_tag = list_item.getVideoInfoTag()
+     video_tag.setPlot(episode.get("Overview") or "")
+     video_tag.setMediaType("episode")
+-    u = sys.argv[0] + "?mode=PLAY&item_id=" + episode["Id"]
++    u = sys.argv[0] + "?mode=PLAY&row=1&item_id=" + episode["Id"]
+     return (u, list_item, False)
+ 
+ 
+--- a/resources/lib/functions.py
++++ b/resources/lib/functions.py
+@@ -153,7 +153,15 @@
+         if mode == "GET_CONTENT":
+             get_content(param_url, params)
+         elif mode == "PLAY":
+-            play_action(params)
++            if params.get("row") and int(sys.argv[1]) != -1:
++                # Our Next/Shuffle/Play all rows are pressed through RunPlugin (handle -1).
++                # A directory load of them is the skin previewing the focused row (the
++                # Showcase view lists the focused season's episodes), not a press: playing
++                # there started a show as the remote merely moved across the rows.
++                log.info("not playing {0}: loaded as a directory, not pressed".format(params))
++                xbmcplugin.endOfDirectory(int(sys.argv[1]), succeeded=False, cacheToDisc=False)
++            else:
++                play_action(params)
+         else:
+             check_server()
+             display_main_menu()
