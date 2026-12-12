@@ -38,6 +38,12 @@ let
     # Music visualization: plain bars (projectM was too busy). Settings in
     # addon_data/visualization.spectrum: no rotation, slow.
     visualization-spectrum
+    # Fireplace visualizer: Shadertoy renders a GLSL shader (optionally audio-reactive)
+    # as the music visualization, i.e. full-screen while a playlist plays. Ships
+    # packages/visualization.shadertoy fire preset; set as the active viz in
+    # kodiSettingsGuard (musicplayer.visualisation). Swap the shader on the TV
+    # (viz settings) if a different fire looks better.
+    visualization-shadertoy
     # "Up next in 30 s" pop-up at the end of an episode; JellyCon hands it the next
     # episode (upnext_data) and plays it on the signal. JellyCon's own Yes/No prompt
     # is switched off in kodiSettingsGuard so the two don't compete.
@@ -68,6 +74,9 @@ let
     pin filecache.memorysize 150
     pin filecache.readfactor 1000
     pin videoplayer.seekdelay 250
+    # Fireplace visualizer active while music plays (Shadertoy, not the spectrum bars).
+    # Remove this pin to go back to the bars.
+    pin musicplayer.visualisation visualization.shadertoy
     # JellyCon: send cast with list items, or the info screen has no people
     # (~0.2 s more per list, measured 2026-10-18)
     G=$HOME/.kodi/userdata/addon_data/plugin.video.jellycon/settings.xml
